@@ -1,0 +1,326 @@
+# DSL Syntax Guide
+
+This project contains a lexer for a small custom DSL. The lexer defines the language at the token level, so this guide describes the valid lexical syntax that `app.py` recognizes.
+
+## Overview
+
+The language currently supports:
+
+- Data types: `score`, `value`, `player`, `state`
+- Keywords: `check`, `fallback`, `loop`, `iterate`, `read`, `display`, `end`, `start`
+- Boolean literals: `true`, `false`
+- Directives such as `#import`
+- Integers and floating-point numbers
+- String literals with escapes
+- Operators and punctuation
+- Line and block comments
+
+## Regex Basics
+
+The lexer recognizes tokens using regex, which stands for regular expression. A regex is a text pattern used to describe what a piece of source code should look like.
+
+In this project, regex is used to detect:
+
+- identifiers
+- numbers
+- strings
+- comments
+- operators
+- punctuation
+
+### Common regex symbols
+
+- `.` means any character
+- `\d` means any digit from `0` to `9`
+- `\w` means a letter, digit, or underscore
+- `\s` means whitespace
+- `[abc]` means one character that can be `a`, `b`, or `c`
+- `[A-Z]` means one uppercase letter
+- `[^"]` means any character except `"`
+- `*` means zero or more
+- `+` means one or more
+- `?` means optional
+- `|` means OR
+- `()` means grouping
+- `(?:...)` means grouping without capturing
+- `(?P<NAME>...)` means a named group
+
+### Why regex is useful in a lexer
+
+A lexer reads raw text and needs to decide what each piece means. Regex rules let the lexer check whether a piece of text matches a token shape such as:
+
+- an identifier
+- an integer
+- a float
+- a string literal
+- a comment
+
+### Examples from this lexer
+
+#### Identifier rule
+
+```text
+[A-Za-z_]\w*
+```
+
+Meaning:
+
+- first character must be a letter or underscore
+- remaining characters may be letters, digits, or underscores
+
+Examples:
+
+- `score`
+- `_temp`
+- `player1`
+
+#### Integer rule
+
+```text
+\d+
+```
+
+Meaning:
+
+- one or more digits
+
+Examples:
+
+- `0`
+- `25`
+- `100`
+
+#### Float rule
+
+```text
+(?:\d+\.\d*|\.\d+)(?:[eE][+-]?\d+)?|\d+(?:[eE][+-]?\d+)
+```
+
+This matches floating-point values such as:
+
+- `3.14`
+- `10.`
+- `.5`
+- `1e6`
+- `2.5E-3`
+
+#### String rule
+
+```text
+\"(?:\\.|[^\"\\])*\"
+```
+
+Meaning:
+
+- starts with `"`
+- allows normal characters inside
+- allows escaped characters like `\"` and `\\`
+- ends with `"`
+
+Examples:
+
+- `"Hello"`
+- `"Winner"`
+- `"He said \"hi\""`
+
+#### Single-line comment rule
+
+```text
+//[^\n]*
+```
+
+Meaning:
+
+- starts with `//`
+- continues until the end of the line
+
+#### Block comment rule
+
+```text
+/\*[\s\S]*?\*/
+```
+
+Meaning:
+
+- starts with `/*`
+- matches any content, including newlines
+- stops at the nearest `*/`
+
+### Important rule: order matters
+
+In a lexer, regex rule order is very important.
+
+Examples:
+
+- `FLOAT` must come before `INT`
+- `>=` must come before `>`
+- `==` must come before `=`
+
+If a shorter rule comes first, it can match too early and break tokenization.
+
+### Named groups in the lexer
+
+The lexer combines token regex patterns using named groups like this:
+
+```text
+(?P<INT>\d+)
+(?P<ID>[A-Za-z_]\w*)
+```
+
+This allows Python to identify which token type matched. When a match is found:
+
+- the group name tells the lexer the token kind
+- the matched text becomes the token value
+
+## Identifiers
+
+Identifiers must start with a letter or underscore, then may contain letters, digits, or underscores.
+
+Valid examples:
+
+- `highScore`
+- `_temp`
+- `player1`
+
+Pattern:
+
+```text
+[A-Za-z_]\w*
+```
+
+## Reserved Words
+
+Some identifiers are automatically classified as special tokens.
+
+### Data types
+
+- `score`
+- `value`
+- `player`
+- `state`
+
+### Keywords
+
+- `check`
+- `fallback`
+- `loop`
+- `iterate`
+- `read`
+- `display`
+- `end`
+- `start`
+
+### Booleans
+
+- `true`
+- `false`
+
+## Numbers
+
+The lexer recognizes:
+
+- Integers: `0`, `7`, `100`
+- Floats: `3.14`, `10.`, `.5`
+- Scientific notation: `1e6`, `2.5E-3`
+
+Examples:
+
+```text
+42
+3.14
+.75
+10e2
+6.02E23
+```
+
+## Strings
+
+Strings must use double quotes.
+
+Examples:
+
+```text
+"Hello"
+"Winner"
+"Line with \"quote\""
+"Backslash: \\"
+```
+
+Rules:
+
+- Strings start and end with `"`
+- Escapes such as `\"` and `\\` are allowed
+- Raw newlines inside strings are not allowed
+
+## Directives
+
+Directives begin with `#` followed by an identifier.
+
+Example:
+
+```text
+#import engine
+```
+
+Special case:
+
+- `#import` is emitted by the lexer as token type `IMPORT`
+- Other directives are emitted as `DIRECTIVE`
+
+## Comments
+
+### Single-line comments
+
+```text
+// this is a comment
+```
+
+Everything after `//` until the end of the line is ignored.
+
+### Block comments
+
+```text
+/* this is
+   a block comment */
+```
+
+Everything between `/*` and `*/` is ignored, even across multiple lines.
+
+## Operators
+
+Supported operators:
+
+```text
+== != >= <= ++ -- += -= *= /= && || = + - * / < > ! %
+```
+
+## Punctuation
+
+Supported punctuation:
+
+```text
+( ) { } $ ; , .
+```
+
+## Example Program
+
+```text
+#import engine
+
+score start() {
+    score high = 100;
+
+    check (high >= 50) {
+        display "Winner";
+    }
+
+    end 0;
+}
+```
+
+## Notes
+
+- The lexer only performs tokenization. It does not parse grammar rules or validate program structure.
+- Case sensitivity depends on how the lexer is created:
+  - `Lexer(case_insensitive=False)` keeps matching case-sensitive
+  - `Lexer(case_insensitive=True)` matches reserved words without regard to case
